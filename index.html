@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Классический Козёл Онлайн</title>
+<script src="https://unpkg.com"></script>
+<style>
+  :root {
+    --bg: #1b4d3e;
+    --bone: #fdfbf7;
+    --bone-border: #cfc6b8;
+    --accent: #f4a261;
+    --text: #ffffff;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+  body { background: var(--bg); color: var(--text); display: flex; flex-direction: column; height: 100dvh; overflow: hidden; }
+  
+  .screen { display: none; flex-direction: column; align-items: center; justify-content: center; height: 100%; padding: 20px; text-align: center; }
+  .screen.active { display: flex; }
+  
+  h1 { font-size: 24px; margin-bottom: 12px; }
+  p { font-size: 15px; opacity: 0.9; margin-bottom: 20px; max-width: 360px; line-height: 1.4; }
+  
+  button {
+    background: var(--accent); color: #111; border: none; padding: 14px 24px;
+    font-size: 16px; font-weight: 700; border-radius: 10px; cursor: pointer;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.25); transition: transform 0.1s;
+  }
+  button:active { transform: scale(0.97); }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  
+  .link-box {
+    background: rgba(0,0,0,0.3); padding: 12px; border-radius: 8px;
+    word-break: break-all; font-size: 13px; margin: 15px 0; max-width: 100%;
+    border: 1px dashed rgba(255,255,255,0.4);
+  }
+
+  #game-screen { justify-content: space-between; padding: 10px; }
+  .top-bar {
+    width: 100%; display: flex; justify-content: space-between; align-items: center;
+    background: rgba(0,0,0,0.25); padding: 8px 12px; border-radius: 8px; font-size: 13px;
+  }
+  .status-banner {
+    background: rgba(0,0,0,0.4); padding: 6px 14px; border-radius: 20px;
+    font-size: 14px; font-weight: 600; margin: 6px 0; color: #ffe082;
+  }
+  
+  .board-wrap {
+    flex: 1; width: 100%; overflow-x: auto; overflow-y: hidden;
+    display: flex; align-items: center; padding: 10px 20px;
+    background: rgba(0,0,0,0.15); border-radius: 12px; margin: 6px 0;
+  }
+  .board { display: flex; align-items: center; gap: 4px; margin: auto; }
+  
+  .bone {
+    background: var(--bone); color: #111; border: 2px solid var(--bone-border);
+    border-radius: 6px; display: flex; align-items: center; justify-content: center;
+    font-weight: 800; box-shadow: 0 3px 6px rgba(0,0,0,0.35); user-select: none;
+    flex-shrink: 0; position: relative;
+  }
+  .bone.horiz { width: 64px; height: 34px; flex-direction: row; }
+  .bone.horiz .half { width: 50%; height: 100%; display: flex; align-items: center; justify-content: center; font-size: 16px; }
+  .bone.horiz .half:first-child { border-right: 1.5px solid #999; }
+  
+  .bone.vert { width: 38px; height: 70px; flex-direction: column; }
+  .bone.vert .half { width: 100%; height: 50%; display: flex; align-items: center; justify-content: center; font-size: 17px; }
+  .bone.vert .half:first-child { border-bottom: 1.5px solid #999; }
+  
+  .hand-bone { cursor: pointer; transition: transform 0.15s, border-color 0.15s; }
+  .hand-bone.playable { border-color: #2a9d8f; box-shadow: 0 0 10px rgba(42, 157, 143, 0.9); transform: translateY(-4px); }
+  .hand-bone.selected { border-color: #e63946; transform: translateY(-10px); }
+
+  .controls { width: 100%; display: flex; flex-direction: column; gap: 8px; }
+  .actions { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; }
+  .actions button { padding: 10px 14px; font-size: 13px; }
+  .hand {
+    display: flex; gap: 6px; overflow-x: auto; padding: 12px 6px 6px;
+    justify-content: flex-start; min-height: 92px;
+  }
+  @media (min-width: 500px) { .hand { justify-content: center; } }
+
+  .modal {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.75);
+    display: none; align-items: center; justify-content: center; padding: 20px; z-index: 100;
+  }
+  .modal.active { display: flex; }
+  .modal-card {
+    background: #235c4b; padding: 24px; border-radius: 14px; max-width: 360px; width: 100%;
+    text-align: center; border: 1px solid rgba(255,255,255,0.2);
+  }
+</style>
+</head>
+<body>
+
+<div id="lobby-screen" class="screen active">
+  <h1>🎲 Классический Козёл</h1>
+  <p>Игра для двоих по ссылке. Без регистрации и таймеров. С базаром (остаётся 1), отложенным дублем и рыбой.</p>
+  <button id="create-btn" onclick="createGame()">Создать стол</button>
+  <div id="share-area" style="display:none; width:100%; max-width:360px;">
+    <div class="link-box" id="share-link">Генерация ссылки...</div>
+    <button onclick="copyLink()">Скопировать ссылку</button>
+    <p style="margin-top:12px; font-size:13px;">Ожидание подключения второго игрока...</p>
+  </div>
+</div>
+
+<div id="join-screen" class="screen">
+  <h1>🎲 Подключение к столу</h1>
+  <p id="join-status">Соединяемся с создателем игры...</p>
+</div>
+
+<div id="game-screen" class="screen">
+  <div class="top-bar">
+    <div>Соперник: <b id="opp-count">7</b> шт.</div>
+    <div>Базар: <b id="bazaar-count">14</b> (ост. 1)</div>
+    <div>Счёт: <b id="score-display">0 : 0</b></div>
+  </div>
+  
+  <div class="status-banner" id="turn-banner">Подготовка раздачи...</div>
+
+  <div class="board-wrap" id="board-wrap">
+    <div class="board" id="board"></div>
+  </div>
+
+  <div class="controls">
+    <div class="actions" id="action-buttons">
+      <button id="btn-left" style="display:none;" onclick="playSelected('left')">◀ Влево</button>
+      <button id="btn-right" style="display:none;" onclick="playSelected('right')">Вправо ▶</button>
+      <button id="btn-bazaar" onclick="takeBazaar()">Взять с базара</button>
+      <button id="btn-pass" style="display:none;" onclick="passTurn()">Пас (рыба)</button>
+    </div>
+    <div class="hand" id="player-hand"></div>
+  </div>
+</div>
+
+<div class="modal" id="round-modal">
+  <div class="modal-card">
+    <h2 id="modal-title" style="margin-bottom:10px;">Итог раунда</h2>
+    <p id="modal-desc" style="margin-bottom:18px;"></p>
+    <button id="modal-next-btn" onclick="nextRound()">Следующая раздача</button>
+  </div>
+</div>
+
+<script>
+let peer = null;
+let conn = null;
+let isHost = false;
+let myIndex = 0;
+let selectedBoneIdx = null;
+
+let state = {
+  hands: [[], []],
+  bazaar: [],
+  board: [],
+  leftEnd: null,
+  rightEnd: null,
+  turn: 0,
+  passCount: 0,
+  scores:,
+  pendingDoublePlayer: null,
+  pendingDoubleVal: 6,
+  mustPlayDouble: null,
+  message: "",
+  roundOver: null
+};
+
+window.onload = () => {
+  const params = new URLSearchParams(window.location.search);
+  const roomId = params.get('room');
+  if (roomId) {
+    isHost = false;
+    myIndex = 1;
+    showScreen('join-screen');
+    joinGame(roomId);
+  }
+};
+
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+
+function createGame() {
+  document.getElementById('create-btn').disabled = true;
+  document.getElementById('share-area').style.display = 'block';
+  isHost = true;
+  myIndex = 0;
+
+  const shortId = 'koz-' + Math.random().toString(36).substring(2, 7);
+  peer = new Peer(shortId);
+
+  peer.on('open', (id) => {
+    const url = `${window.location.origin}${window.location.pathname}?room=${id}`;
+    document.getElementById('share-link').textContent = url;
+  });
+
+  peer.on('connection', (connection) => {
+    conn = connection;
+    setupConnection();
+    setTimeout(() => {
+      startNewMatch();
+    }, 400);
+  });
+
+  peer.on('error', (err) => {
+    alert('Ошибка сети: ' + err.type + '. Обновите страницу.');
+  });
+}
+
+function joinGame(roomId) {
+  peer = new Peer();
+  peer.on('open', () => {
+    conn = peer.connect(roomId);
+    setupConnection();
+  });
+  peer.on('error', () => {
+    document.getElementById('join-status').textContent = 'Не удалось подключиться. Проверьте ссылку или попросите создать новый стол.';
+  });
+}
+
+function setupConnection() {
+  conn.on('open', () => {
+    showScreen('game-screen');
+  });
+
+  conn.on('data', (data) => {
+    if (isHost) {
+      handleClientAction(data);
+    } else {
+      if (data.type === 'STATE') {
+        state = data.state;
+        render();
+      }
+    }
+  });
+}
+
+function copyLink() {
+  const text = document.getElementById('share-link').textContent;
+  navigator.clipboard.writeText(text).then(() => {
+    alert('Ссылка скопирована! Отправьте её другу.');
+  });
+}
+
+function syncState() {
+  render();
+  if (conn && conn.open) {
+    conn.send({ type: 'STATE', state });
+  }
+}
+
+function generateDeck() {
+  const deck = [];
+  for (let i = 0; i <= 6; i++) {
+    for (let j = i; j <= 6; j++) {
+      deck.push({ a: i, b: j });
+    }
+  }
+  for (let i = deck.length - 1; i > 0; i--) {
+    const k = Math.floor(Math.random() * (i + 1));
+    [deck[i], deck[k]] = [deck[k], deck[i]];
+  }
+  return deck;
+}
+
+function startNewMatch() {
+  state.scores =;
+  state.pendingDoublePlayer = null;
+  state.pendingDoubleVal = 6;
+  startRound();
+}
+
+function startRound() {
+  state.roundOver = null;
+  state.board = [];
+  state.leftEnd = null;
+  state.rightEnd = null;
+  state.passCount = 0;
+  state.mustPlayDouble = null;
+
+  let deck = generateDeck();
+
+  if (state.pendingDoublePlayer !== null) {
+    const p = state.pendingDoublePlayer;
+    const dVal = state.pendingDoubleVal;
+    const idx = deck.findIndex(b => b.a === dVal && b.b === dVal);
+    const reservedBone = deck.splice(idx, 1)[0];
+
+    state.hands[p] = [reservedBone, ...deck.splice(0, 6)];
+    state.hands[1 - p] = deck.splice(0, 7);
+    state.bazaar = deck;
+    state.turn = p;
+    state.mustPlayDouble = dVal;
+    state.message = `Ходит игрок с отложенным дублем ${dVal}-${dVal}`;
+    syncState();
+    return;
+  }
+
+  state.hands[0] = deck.splice(0, 7);
+  state.hands[1] = deck.splice(0, 7);
+  state.bazaar = deck;
+
+  const searchOrder =;
+  let starter = null;
+  let foundDouble = null;
+
+  for (let val of searchOrder) {
